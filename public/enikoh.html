@@ -254,6 +254,25 @@ button{font-family:inherit;cursor:pointer;border:0;background:none;color:inherit
   background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='120' height='120' viewBox='0 0 120 120'><g fill='none' stroke='%23b8862f' stroke-opacity='.10' stroke-width='1.1'><path d='M60 14c12 14 12 26 0 40-12-14-12-26 0-40zM60 106c-12-14-12-26 0-40 12 14 12 26 0 40zM14 60c14-12 26-12 40 0-14 12-26 12-40 0zM106 60c-14 12-26 12-40 0 14-12 26-12 40 0z'/><circle cx='60' cy='60' r='4.5'/></g></svg>");
   background-size:120px 120px;opacity:.55;
 }
+.card.has-custom-bg::before{
+  display:none;
+}
+.custom-bg-layer{
+  display:none;
+  position:fixed;
+  top:0;bottom:0;left:50%;
+  transform:translateX(-50%);
+  width:var(--shell);
+  background-position:center center;
+  background-size:cover;
+  background-repeat:no-repeat;
+  opacity:0.20;
+  pointer-events:none;
+  z-index:1;
+}
+.card.has-custom-bg .custom-bg-layer{
+  display:block;
+}
 
 /* navy + gold outer frame that hugs the whole card */
 .frame{
@@ -944,6 +963,7 @@ section{position:relative;z-index:4;padding:0 30px}
 <!-- ═══════════ CARD ═══════════ -->
 <main class="shell">
 <div class="card">
+  <div class="custom-bg-layer" id="customBgLayer" aria-hidden="true"></div>
 
   <!-- floral corners -->
   <div class="floral fl-tl" aria-hidden="true">
@@ -1371,6 +1391,7 @@ const calData = (function(){
   const addressParam = p.get("address") || p.get("manzil");
   const familyParam = p.get("family") || p.get("oila") || p.get("family_names");
   const musicParam = p.get("music") || p.get("song");
+  const bgParam = p.get("bg") || p.get("bg_image");
   const paidParam = p.get("paid");
 
   const UZ_MONTHS = ["Yanvar", "Fevral", "Mart", "Aprel", "May", "Iyun", "Iyul", "Avgust", "Sentyabr", "Oktyabr", "Noyabr", "Dekabr"];
@@ -1597,6 +1618,20 @@ const calData = (function(){
         bgmEl.src = targetSrc;
       }
     }
+
+    // 8. Ixtiyoriy shaffof orqa fon rasmi
+    const rawBg = details.bg_image || bgParam;
+    if(rawBg && String(rawBg).trim()){
+      const bgStr = String(rawBg).trim();
+      if(/^(\/api\/bg\/[A-Za-z0-9_%\-]+|https?:\/\/)/i.test(bgStr)){
+        const cardEl = document.querySelector(".card");
+        const bgLayer = document.getElementById("customBgLayer");
+        if(cardEl && bgLayer){
+          bgLayer.style.backgroundImage = 'url("' + bgStr.replace(/"/g, '\\"') + '")';
+          cardEl.classList.add("has-custom-bg");
+        }
+      }
+    }
   }
 
   function showPaymentRequiredNotice() {
@@ -1684,7 +1719,8 @@ const calData = (function(){
     venue_name: venueParam,
     venue_address: addressParam,
     family_names: familyParam,
-    music: musicParam
+    music: musicParam,
+    bg_image: bgParam ? decodeURIComponent(bgParam.replace(/\+/g, " ")).trim() : ""
   });
 })();
 

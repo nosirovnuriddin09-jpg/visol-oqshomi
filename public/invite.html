@@ -124,6 +124,31 @@ body.locked{
     radial-gradient(1.4px 1.4px at 55% 97%, rgba(207,164,82,.6), transparent 60%);
 }
 
+/* custom translucent background photo (when provided via /bulk) */
+.shell.has-custom-bg{
+  background:linear-gradient(180deg, #eef5fb 0%, #f7fafd 50%, #e8f1f9 100%);
+}
+.shell.has-custom-bg::before,
+.shell.has-custom-bg::after{
+  display:none;
+}
+.custom-bg-layer{
+  display:none;
+  position:fixed;
+  top:0; bottom:0; left:50%;
+  transform:translateX(-50%);
+  width:min(100%, 480px);
+  background-position:center center;
+  background-size:cover;
+  background-repeat:no-repeat;
+  opacity:0.20;
+  pointer-events:none;
+  z-index:0;
+}
+.shell.has-custom-bg .custom-bg-layer{
+  display:block;
+}
+
 /* thin gold frame with clipped corners */
 .frame{
   position:fixed; z-index:60; pointer-events:none;
@@ -693,6 +718,7 @@ h1.title{
 </div>
 
 <div class="shell">
+  <div class="custom-bg-layer" id="customBgLayer" aria-hidden="true"></div>
 
   <!-- Thin gold clipped-corner frame -->
   <div class="frame" aria-hidden="true">
@@ -1165,6 +1191,7 @@ h1.title{
   var musicParam = p.get("music") || p.get("song");
   var familyParam = p.get("family") || p.get("oila") || p.get("family_names");
   var eventParam = p.get("event") || p.get("event_type") || p.get("type");
+  var bgParam = p.get("bg") || p.get("bg_image");
   var paidParam = p.get("paid");
   var isVerifyMode = p.get("verify") || p.get("verified");
 
@@ -1406,13 +1433,27 @@ h1.title{
         AUDIO_LOOP_END = isSong2 ? 322 : 166;
       }
     }
+
+    // Ixtiyoriy shaffof orqa fon rasmi
+    var rawBg = details.bg_image || bgParam;
+    if(rawBg && String(rawBg).trim()){
+      var bgStr = String(rawBg).trim();
+      if(/^(\/api\/bg\/[A-Za-z0-9_%\-]+|https?:\/\/)/i.test(bgStr)){
+        var shellEl = document.querySelector(".shell");
+        var bgLayer = document.getElementById("customBgLayer");
+        if(shellEl && bgLayer){
+          bgLayer.style.backgroundImage = 'url("' + bgStr.replace(/"/g, '\\"') + '")';
+          shellEl.classList.add("has-custom-bg");
+        }
+      }
+    }
   }
 
   if(guestParam){
     var g = decodeURIComponent(guestParam.replace(/\+/g," ")).trim().slice(0,60);
     if(g) applyCustomDetails({ full_name: g });
   }
-  if(coupleParam || venueParam || addressParam || dateParam || musicParam || familyParam || eventParam){
+  if(coupleParam || venueParam || addressParam || dateParam || musicParam || familyParam || eventParam || bgParam){
     applyCustomDetails({
       couple_names: coupleParam ? decodeURIComponent(coupleParam.replace(/\+/g," ")).trim() : null,
       venue_name: venueParam ? decodeURIComponent(venueParam.replace(/\+/g," ")).trim() : null,
@@ -1420,7 +1461,8 @@ h1.title{
       event_date_time: dateParam ? decodeURIComponent(dateParam.replace(/\+/g," ")).trim() : null,
       family_names: familyParam ? decodeURIComponent(familyParam.replace(/\+/g," ")).trim() : null,
       event_type: eventParam ? decodeURIComponent(eventParam.replace(/\+/g," ")).trim() : null,
-      music: musicParam
+      music: musicParam,
+      bg_image: bgParam ? decodeURIComponent(bgParam.replace(/\+/g," ")).trim() : null
     });
   }
 

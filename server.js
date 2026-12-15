@@ -47,6 +47,16 @@ function getDesignDisplayName(design) {
   return '✨ "Visol Oqshomi"';
 }
 
+// Helper: Normalize background image URL (supports Telegram file_id or direct URL/path)
+function resolveBgImageUrl(rawBg) {
+  const val = String(rawBg || '').trim();
+  if (!val) return '';
+  if (val.startsWith('http://') || val.startsWith('https://') || val.startsWith('/')) {
+    return val;
+  }
+  return `/api/bg/${encodeURIComponent(val)}`;
+}
+
 // Helper: Generate proper invite URL based on chosen design
 function getInvitationUrl(ticket) {
   if (!ticket) return WEBAPP_URL;
@@ -62,6 +72,7 @@ function getInvitationUrl(ticket) {
   const eventType = (ticket.event_type || 'Nikoh toʻyi').trim();
   const familyName = (ticket.family_names || ticket.family || '').trim();
   const rawName = (ticket.full_name || ticket.guest_name || '').trim();
+  const bgUrl = resolveBgImageUrl(ticket.bg_image);
 
   const params = new URLSearchParams();
   if (cleanTicketId) params.set('ticket', cleanTicketId);
@@ -75,6 +86,7 @@ function getInvitationUrl(ticket) {
     params.set('name', rawName);
   }
   if (music) params.set('music', music);
+  if (bgUrl) params.set('bg', bgUrl);
   if (ticket.payment_status === 'paid' || ticket.paid) {
     params.set('paid', '1');
   }
@@ -1500,6 +1512,18 @@ function setupBotCommands(botInstance) {
     const photos = ctx.message?.photo;
     if (!photos || photos.length === 0) return;
     const photo = photos[photos.length - 1];
+
+    // Check bulk wizard first (admin uploading optional background photo)
+    const userId = String(ctx.from?.id || '');
+    if (bulkWizardStates.has(userId)) {
+      try {
+        const handled = await botInstance._handleBulkPhoto(ctx, userId, photo.file_id);
+        if (handled) return;
+      } catch (bulkPhotoErr) {
+        console.error('[Bulk Wizard Photo Error]:', bulkPhotoErr.message);
+      }
+    }
+
     await handleReceiptSubmission(ctx, { fileId: photo.file_id, mediaType: 'photo' });
   });
 
@@ -2037,7 +2061,8 @@ function setupBotCommands(botInstance) {
 //   7. design (inline keyboard)
 //   8. music (inline keyboard)
 //   9. Ask for guest list (text message OR .txt/.csv document)
-//  10. Process list → generate links → send results file + text chunks
+//  10. Ask for optional background photo (photo OR skip)
+//  11. Process list → generate links → send results file + text chunks
 // -------------------------------------------------------------
 
 function isAdminOwner(userId) {
@@ -2070,7 +2095,7 @@ function setupBulkInviteWizard(botInstance) {
       `Bu buyruq faqat sizga — adminga mos.\n\n` +
       `Qadamlar:\n` +
       `1️⃣ Tadbir turi\n2️⃣ Kelin-kuyov / Mezbonlar ismi\n3️⃣ Oila / Mezbonlar nomi\n` +
-      `4️⃣ Sana va vaqt\n5️⃣ To'yxona nomi\n6️⃣ Manzil\n7️⃣ Dizayn\n8️⃣ Musiqa\n9️⃣ Mehmonlar ro'yxati\n\n` +
+      `4️⃣ Sana va vaqt\n5️⃣ To'yxona nomi\n6️⃣ Manzil\n7️⃣ Dizayn\n8️⃣ Musiqa\n9️⃣ Mehmonlar ro'yxati\n🔟 Orqa fon rasmi (ixtiyoriy)\n\n` +
       `1️⃣ <b>Tadbir turini kiriting:</b>\n<i>(Masalan: Nikoh to'yi, Sunnat to'yi, Nahor oshi, Tuy)</i>`,
       Markup.inlineKeyboard([
         [Markup.button.callback('❌ Bekor qilish', 'bulk_cancel')]
@@ -2156,7 +2181,8 @@ function setupBulkInviteWizard(botInstance) {
       `⏳ <b>Ommaviy taklifnoma yaratish boshlandi!</b>\n\n` +
       `📊 Jami: <b>${total} ta mehmon</b>\n` +
       `🎨 Dizayn: <b>${eventData.design === 'enikoh' ? 'E-Nikoh Oqshomi' : 'Visol Oqshomi'}</b>\n` +
-      `🎵 Musiqa: <b>${eventData.music === 'music2' ? 'Jon qizim' : 'Kelibdi'}</b>\n\n` +
+      `🎵 Musiqa: <b>${eventData.music === 'music2' ? 'Jon qizim' : 'Kelibdi'}</b>\n` +
+      `🖼️ Orqa fon: <b>${eventData.bg_image ? 'Maxsus rasm (prazrachniy)' : 'Standart dizayn'}</b>\n\n` +
       `⚙️ Ishlanmoqda... 0/${total}`
     );
     const progressMsgId = progressMsg?.message_id;
@@ -2199,7 +2225,8 @@ function setupBulkInviteWizard(botInstance) {
             `⏳ <b>Ommaviy taklifnoma yaratish boshlandi!</b>\n\n` +
             `📊 Jami: <b>${total} ta mehmon</b>\n` +
             `🎨 Dizayn: <b>${eventData.design === 'enikoh' ? 'E-Nikoh Oqshomi' : 'Visol Oqshomi'}</b>\n` +
-            `🎵 Musiqa: <b>${eventData.music === 'music2' ? 'Jon qizim' : 'Kelibdi'}</b>\n\n` +
+            `🎵 Musiqa: <b>${eventData.music === 'music2' ? 'Jon qizim' : 'Kelibdi'}</b>\n` +
+            `🖼️ Orqa fon: <b>${eventData.bg_image ? 'Maxsus rasm (prazrachniy)' : 'Standart dizayn'}</b>\n\n` +
             `⚙️ Ishlanmoqda... <b>${doneCount}/${total}</b>` +
             (doneCount === total ? '\n\n✅ <i>Tayyor! Natijalar yuborilmoqda...</i>' : ''),
             { parse_mode: 'HTML' }
@@ -2240,7 +2267,8 @@ function setupBulkInviteWizard(botInstance) {
       `📆 <b>Sana:</b> ${eventData.event_date_time || '—'}\n` +
       `🏛 <b>To'yxona:</b> ${eventData.venue_name || '—'}, ${eventData.venue_address || '—'}\n` +
       `🎨 <b>Dizayn:</b> ${eventData.design === 'enikoh' ? 'E-Nikoh Oqshomi' : 'Visol Oqshomi'}\n` +
-      `🎵 <b>Musiqa:</b> ${eventData.music === 'music2' ? 'Jon qizim' : 'Kelibdi'}\n\n` +
+      `🎵 <b>Musiqa:</b> ${eventData.music === 'music2' ? 'Jon qizim' : 'Kelibdi'}\n` +
+      `🖼️ <b>Orqa fon:</b> ${eventData.bg_image ? 'Maxsus rasm (prazrachniy)' : 'Standart dizayn'}\n\n` +
       `📄 <i>Barcha havolalar quyida (fayl va matn shaklida) yuborildi.</i>`;
 
     await ctx.replyWithHTML(summaryMsg);
@@ -2396,7 +2424,7 @@ function setupBulkInviteWizard(botInstance) {
       return true;
     }
 
-    // Step 9: Guest list (plain text)
+    // Step 9: Guest list (plain text) -> move to step 10 (optional background image)
     if (state.step === 'waiting_guest_list') {
       const { names, errors } = bulkInvite.parseGuestNames(text);
       state._parseErrors = errors;
@@ -2410,23 +2438,71 @@ function setupBulkInviteWizard(botInstance) {
         return true;
       }
 
+      if (names.length > 500) {
+        await ctx.replyWithHTML(`⚠️ <b>Juda ko'p ism:</b> ${names.length} ta. Maksimum 500 ta qabul qilinadi. Ro'yxatni qisqartirib yuboring.`);
+        return true;
+      }
+
+      state._guestNames = names;
+      state.step = 'waiting_bg_image';
+      await promptBgImageStep(ctx, names.length, errors.length, 'aniqlandi');
+      return true;
+    }
+
+    // Step 10: Optional background photo (allow text shortcuts to skip)
+    if (state.step === 'waiting_bg_image') {
+      if (/^(yo['ʻ`]?q|skip|o['ʻ`]?tkaz|rasmsiz|-)$/i.test(text.trim())) {
+        state.data.bg_image = '';
+        await ctx.replyWithHTML('⏭ <b>Rasmsiz (standart dizayn) tanlandi.</b>\n\n⏳ Taklifnomalar yaratilmoqda...');
+        runBulkGeneration(ctx, userId, state._guestNames || []).catch(err => {
+          console.error('[Bulk] runBulkGeneration error:', err);
+          ctx.reply('❌ Ommaviy yaratishda xatolik: ' + err.message).catch(() => {});
+        });
+        return true;
+      }
+
       await ctx.replyWithHTML(
-        `✅ <b>${names.length} ta ism aniqlandi.</b>` +
-        (errors.length > 0 ? ` (${errors.length} ta satr o'tkazib yuborildi)` : '') +
-        `\n\n⏳ Taklifnomalar yaratilmoqda...`
+        `🖼️ Iltimos, orqa fon uchun <b>rasm yuboring</b> yoki <b>"⏭ Rasmsiz yaratish"</b> tugmasini bosing.`,
+        Markup.inlineKeyboard([
+          [Markup.button.callback('⏭ Rasmsiz yaratish', 'bulk_skip_bg')],
+          [Markup.button.callback('❌ Bekor qilish', 'bulk_cancel')]
+        ])
       );
-
-      // Run async — do not await, let it run in background
-      runBulkGeneration(ctx, userId, names).catch(err => {
-        console.error('[Bulk] runBulkGeneration error:', err);
-        ctx.reply('❌ Ommaviy yaratishda xatolik: ' + err.message).catch(() => {});
-      });
-
       return true;
     }
 
     return false;
   };
+
+  async function promptBgImageStep(ctx, namesCount, errorsCount, verbLabel) {
+    await ctx.replyWithHTML(
+      `✅ <b>${namesCount} ta ism ${verbLabel}.</b>` +
+      (errorsCount > 0 ? ` (${errorsCount} ta satr o'tkazib yuborildi)` : '') +
+      `\n\n🔟 <b>Orqa fon rasmi (ixtiyoriy):</b>\n` +
+      `Taklifnoma orqa foniga mayin shaffof (prazrachniy) qilib qo'yish uchun hozir <b>rasm yuboring</b>.\n\n` +
+      `<i>Eski naqshlar rasm bilan aralashmaydi. Rasmsiz oddiy dizaynda davom etish uchun pastdagi tugmani bosing:</i>`,
+      Markup.inlineKeyboard([
+        [Markup.button.callback('⏭ Rasmsiz yaratish', 'bulk_skip_bg')],
+        [Markup.button.callback('❌ Bekor qilish', 'bulk_cancel')]
+      ])
+    );
+  }
+
+  // Step 10 skip button handler
+  botInstance.action('bulk_skip_bg', async (ctx) => {
+    if (!isAdminOwner(ctx.from?.id)) { await ctx.answerCbQuery('⛔ Ruxsat yo\'q'); return; }
+    await ctx.answerCbQuery('Rasmsiz yaratilmoqda');
+    const userId = String(ctx.from.id);
+    const state = bulkWizardStates.get(userId);
+    if (!state || state.step !== 'waiting_bg_image' || !Array.isArray(state._guestNames)) return;
+
+    state.data.bg_image = '';
+    await ctx.replyWithHTML('⏭ <b>Rasmsiz (standart dizayn) tanlandi.</b>\n\n⏳ Taklifnomalar yaratilmoqda...');
+    runBulkGeneration(ctx, userId, state._guestNames).catch(err => {
+      console.error('[Bulk] runBulkGeneration error:', err);
+      ctx.reply('❌ Ommaviy yaratishda xatolik: ' + err.message).catch(() => {});
+    });
+  });
 
   // Skip action handlers for bulk wizard steps
   botInstance.action(/^bulk_skip:(.+)$/, async (ctx) => {
@@ -2452,16 +2528,57 @@ function setupBulkInviteWizard(botInstance) {
     }
   });
 
-  // Handle document uploads in bulk wizard (for .txt / .csv files)
+  // Handle photo uploads in bulk wizard (step 10 optional background image)
+  botInstance._handleBulkPhoto = async function(ctx, userId, fileId) {
+    const state = bulkWizardStates.get(userId);
+    if (!state || !isAdminOwner(userId)) return false;
+
+    if (state.step !== 'waiting_bg_image' || !Array.isArray(state._guestNames)) {
+      await ctx.replyWithHTML('⚠️ Hozirgi qadamda rasm emas, matn yoki ro\'yxat kutilmoqda. (Bekor qilish uchun /bulk yozing)');
+      return true;
+    }
+
+    state.data.bg_image = fileId;
+    await ctx.replyWithHTML('🖼️ <b>Orqa fon rasmi qabul qilindi!</b>\n\n⏳ Taklifnomalar yaratilmoqda...');
+    runBulkGeneration(ctx, userId, state._guestNames).catch(err => {
+      console.error('[Bulk] runBulkGeneration error:', err);
+      ctx.reply('❌ Ommaviy yaratishda xatolik: ' + err.message).catch(() => {});
+    });
+    return true;
+  };
+
+  // Handle document uploads in bulk wizard (for .txt/.csv guest list OR uncompressed bg image)
   botInstance._handleBulkDocument = async function(ctx, userId) {
     const state = bulkWizardStates.get(userId);
-    if (!state || state.step !== 'waiting_guest_list') return false;
-    if (!isAdminOwner(userId)) return false;
+    if (!state || !isAdminOwner(userId)) return false;
 
     const doc = ctx.message?.document;
     if (!doc || !doc.file_id) return false;
 
     const fname = (doc.file_name || '').toLowerCase();
+    const mime = (doc.mime_type || '').toLowerCase();
+
+    // Step 10: uncompressed image sent as document
+    if (state.step === 'waiting_bg_image') {
+      const isImageDoc = mime.startsWith('image/') || /\.(jpg|jpeg|png|webp)$/i.test(fname);
+      if (!isImageDoc) {
+        await ctx.replyWithHTML(
+          `⚠️ Orqa fon uchun faqat rasm fayl (<code>.jpg</code>, <code>.png</code>, <code>.webp</code>) yuboring yoki <b>"⏭ Rasmsiz yaratish"</b> tugmasini bosing.`
+        );
+        return true;
+      }
+
+      state.data.bg_image = doc.file_id;
+      await ctx.replyWithHTML('🖼️ <b>Orqa fon rasmi qabul qilindi!</b>\n\n⏳ Taklifnomalar yaratilmoqda...');
+      runBulkGeneration(ctx, userId, state._guestNames || []).catch(err => {
+        console.error('[Bulk] runBulkGeneration error:', err);
+        ctx.reply('❌ Ommaviy yaratishda xatolik: ' + err.message).catch(() => {});
+      });
+      return true;
+    }
+
+    if (state.step !== 'waiting_guest_list') return false;
+
     if (!fname.endsWith('.txt') && !fname.endsWith('.csv')) {
       await ctx.reply('⚠️ Iltimos, faqat .txt yoki .csv fayl yuboring.');
       return true; // handled (rejected)
@@ -2485,16 +2602,14 @@ function setupBulkInviteWizard(botInstance) {
         return true;
       }
 
-      await ctx.replyWithHTML(
-        `✅ <b>Fayldan ${names.length} ta ism o'qildi.</b>` +
-        (errors.length > 0 ? ` (${errors.length} ta satr o'tkazib yuborildi)` : '') +
-        `\n\n⏳ Taklifnomalar yaratilmoqda...`
-      );
+      if (names.length > 500) {
+        await ctx.replyWithHTML(`⚠️ <b>Juda ko'p ism:</b> ${names.length} ta. Maksimum 500 ta qabul qilinadi.`);
+        return true;
+      }
 
-      runBulkGeneration(ctx, userId, names).catch(err => {
-        console.error('[Bulk] runBulkGeneration error:', err);
-        ctx.reply('❌ Ommaviy yaratishda xatolik: ' + err.message).catch(() => {});
-      });
+      state._guestNames = names;
+      state.step = 'waiting_bg_image';
+      await promptBgImageStep(ctx, names.length, errors.length, 'fayldan o\'qildi');
 
     } catch (err) {
       console.error('[Bulk] Document download error:', err.message);
@@ -2845,6 +2960,7 @@ function handleGetInvitation(req, res) {
     comment: ticket.comment,
     family: ticket.family_names || ticket.family || '',
     family_names: ticket.family_names || ticket.family || '',
+    bg_image: resolveBgImageUrl(ticket.bg_image),
     created_at: ticket.created_at,
     invite_url: inviteUrl,
     status: "VIP TASDIQLANDI"
@@ -2860,6 +2976,63 @@ function handleGetInvitation(req, res) {
 
 app.get('/api/invitation/:ticket', handleGetInvitation);
 app.get('/api/ticket/:ticketId', handleGetInvitation);
+
+/**
+ * GET /api/bg/:fileId
+ * Proxy background images stored on Telegram servers without exposing BOT_TOKEN
+ */
+const bgImageCache = new Map();
+app.get('/api/bg/:fileId', async (req, res) => {
+  try {
+    const fileId = String(req.params.fileId || '').trim();
+    if (!fileId || !/^[A-Za-z0-9_-]{10,220}$/.test(fileId)) {
+      return res.status(400).send('Invalid file id');
+    }
+
+    const cached = bgImageCache.get(fileId);
+    if (cached) {
+      res.set('Cache-Control', 'public, max-age=86400');
+      return res.type(cached.contentType).send(cached.buffer);
+    }
+
+    if (!BOT_TOKEN) {
+      return res.status(503).send('Bot token not configured');
+    }
+
+    let fileUrl = '';
+    if (bot && bot.telegram) {
+      const link = await bot.telegram.getFileLink(fileId);
+      fileUrl = link.toString();
+    } else {
+      const tgRes = await fetch(`https://api.telegram.org/bot${BOT_TOKEN}/getFile?file_id=${encodeURIComponent(fileId)}`);
+      const tgData = await tgRes.json();
+      if (!tgData.ok || !tgData.result?.file_path) {
+        return res.status(404).send('Background image not found');
+      }
+      fileUrl = `https://api.telegram.org/file/bot${BOT_TOKEN}/${tgData.result.file_path}`;
+    }
+
+    const imgRes = await fetch(fileUrl);
+    if (!imgRes.ok) {
+      return res.status(404).send('Background image fetch failed');
+    }
+
+    const contentType = imgRes.headers.get('content-type') || 'image/jpeg';
+    const buffer = Buffer.from(await imgRes.arrayBuffer());
+
+    if (bgImageCache.size >= 25) {
+      const oldestKey = bgImageCache.keys().next().value;
+      bgImageCache.delete(oldestKey);
+    }
+    bgImageCache.set(fileId, { buffer, contentType });
+
+    res.set('Cache-Control', 'public, max-age=86400');
+    return res.type(contentType).send(buffer);
+  } catch (err) {
+    console.error('[BG Proxy Error]:', err.message);
+    return res.status(500).send('Failed to load background image');
+  }
+});
 
 /**
  * GET /api/user-ticket/:telegramId

@@ -130,6 +130,7 @@ function createOneInvitation(db, { guestName, eventData, adminTelegramId }) {
     design: eventData.design || 'visol',
     music: eventData.music || 'music1',
     family_names: eventData.family_names || '',
+    bg_image: eventData.bg_image || '',
     quantity: 1,
     total_price: 0,
     // Admin bulk orders are pre-approved — bypass payment

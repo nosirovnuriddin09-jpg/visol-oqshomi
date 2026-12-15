@@ -75,7 +75,8 @@ class DatabaseManager {
         design TEXT DEFAULT 'visol',
         quantity INTEGER DEFAULT 1,
         music TEXT DEFAULT 'music1',
-        family_names TEXT
+        family_names TEXT,
+        bg_image TEXT
       );
       CREATE INDEX IF NOT EXISTS idx_ticket_id ON participants(unique_ticket_id);
       CREATE INDEX IF NOT EXISTS idx_tg_id ON participants(telegram_id);
@@ -121,7 +122,8 @@ class DatabaseManager {
         design TEXT DEFAULT 'visol',
         quantity INTEGER DEFAULT 1,
         music TEXT DEFAULT 'music1',
-        family_names TEXT
+        family_names TEXT,
+        bg_image TEXT
       );
       CREATE INDEX IF NOT EXISTS idx_ticket_id ON participants(unique_ticket_id);
       CREATE INDEX IF NOT EXISTS idx_tg_id ON participants(telegram_id);
@@ -168,7 +170,8 @@ class DatabaseManager {
       'design',
       'quantity',
       'music',
-      'family_names'
+      'family_names',
+      'bg_image'
     ];
     for (const c of cols) {
       try {
@@ -261,6 +264,7 @@ class DatabaseManager {
       const cleanUsername = item.username ? String(item.username).trim() : null;
       const cleanMusic = item.music ? String(item.music).toLowerCase().trim() : 'music1';
       const cleanFamily = (item.family_names || item.family) ? String(item.family_names || item.family).trim() : null;
+      const cleanBgImage = item.bg_image ? String(item.bg_image).trim() : null;
       const createdAt = item.created_at || new Date().toISOString();
 
       const stmt = this.db.prepare(`
@@ -268,15 +272,15 @@ class DatabaseManager {
           telegram_id, full_name, guest_name, phone, guests_count, comment, 
           unique_ticket_id, ticket_id, created_at, 
           couple_names, groom_bride, venue_name, venue_address, event_date_time, event_date,
-          event_type, payment_status, total_price, username, design, quantity, music, family_names
+          event_type, payment_status, total_price, username, design, quantity, music, family_names, bg_image
         )
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `);
       stmt.run(
         cleanTgId, cleanFullName, cleanFullName, cleanPhone, cleanCount, cleanComment,
         cleanTicketId, cleanTicketId, createdAt,
         cleanCouple, cleanCouple, cleanVenue, cleanAddr, cleanDateTime, cleanDateTime,
-        cleanEventType, cleanPaymentStatus, cleanTotalPrice, cleanUsername, cleanDesign, cleanQuantity, cleanMusic, cleanFamily
+        cleanEventType, cleanPaymentStatus, cleanTotalPrice, cleanUsername, cleanDesign, cleanQuantity, cleanMusic, cleanFamily, cleanBgImage
       );
     } catch (e) {
       console.warn('[Database] _rawInsertParticipant error:', e.message);
@@ -348,7 +352,7 @@ class DatabaseManager {
   /**
    * Save a newly registered participant
    */
-  createParticipant({ telegram_id, full_name, guest_name, phone, guests_count, comment, unique_ticket_id, ticket_id, couple_names, groom_bride, venue_name, venue_address, event_date_time, event_date, event_type, payment_status, total_price, username, design, quantity, music, family_names, family }) {
+  createParticipant({ telegram_id, full_name, guest_name, phone, guests_count, comment, unique_ticket_id, ticket_id, couple_names, groom_bride, venue_name, venue_address, event_date_time, event_date, event_type, payment_status, total_price, username, design, quantity, music, family_names, family, bg_image }) {
     const cleanTgId = telegram_id ? String(telegram_id) : null;
     const cleanFullName = String(full_name || guest_name || '').trim() || 'Hurmatli mehmon';
     const cleanPhone = String(phone || '').trim();
@@ -376,6 +380,7 @@ class DatabaseManager {
     const cleanUsername = username ? String(username).trim() : null;
     const cleanMusic = music ? String(music).toLowerCase().trim() : 'music1';
     const cleanFamily = (family_names || family) ? String(family_names || family).trim() : null;
+    const cleanBgImage = bg_image ? String(bg_image).trim() : null;
     const now = new Date().toISOString();
 
     if (this.driver === 'node:sqlite' || this.driver === 'better-sqlite3') {
@@ -384,15 +389,15 @@ class DatabaseManager {
           telegram_id, full_name, guest_name, phone, guests_count, comment, 
           unique_ticket_id, ticket_id, created_at, 
           couple_names, groom_bride, venue_name, venue_address, event_date_time, event_date,
-          event_type, payment_status, total_price, username, design, quantity, music, family_names
+          event_type, payment_status, total_price, username, design, quantity, music, family_names, bg_image
         )
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `);
       stmt.run(
         cleanTgId, cleanFullName, cleanFullName, cleanPhone, cleanCount, cleanComment,
         cleanTicketId, cleanTicketId, now,
         cleanCouple, cleanCouple, cleanVenue, cleanAddr, cleanDateTime, cleanDateTime,
-        cleanEventType, cleanPaymentStatus, cleanTotalPrice, cleanUsername, cleanDesign, cleanQuantity, cleanMusic, cleanFamily
+        cleanEventType, cleanPaymentStatus, cleanTotalPrice, cleanUsername, cleanDesign, cleanQuantity, cleanMusic, cleanFamily, cleanBgImage
       );
       const created = this.getParticipantByTicketId(cleanTicketId);
       if (created) this._saveToJsonBackup(created);
@@ -425,6 +430,7 @@ class DatabaseManager {
       quantity: cleanQuantity,
       music: cleanMusic,
       family_names: cleanFamily,
+      bg_image: cleanBgImage,
       created_at: now
     };
     list.push(newEntry);
@@ -507,6 +513,7 @@ class DatabaseManager {
       song: row.music || 'music1',
       family_names: row.family_names || '',
       family: row.family_names || '',
+      bg_image: row.bg_image || '',
       created_at: row.created_at
     };
   }
