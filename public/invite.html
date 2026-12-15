@@ -124,13 +124,41 @@ body.locked{
     radial-gradient(1.4px 1.4px at 55% 97%, rgba(207,164,82,.6), transparent 60%);
 }
 
-/* custom translucent background photo (when provided via /bulk) */
-.shell.has-custom-bg{
-  background:linear-gradient(180deg, #eef5fb 0%, #f7fafd 50%, #e8f1f9 100%);
+/* custom translucent background photo (when "Rasm qo'yish" design is selected) */
+body.custom-photo-theme{
+  background:#ece9e2;
 }
+body.custom-photo-theme #cover{
+  background:#faf8f4;
+}
+.cover-bg-layer{
+  display:none;
+  position:absolute;
+  top:0; bottom:0; left:50%;
+  transform:translateX(-50%);
+  width:min(100%, 480px);
+  background-position:center center;
+  background-size:cover;
+  background-repeat:no-repeat;
+  opacity:0.28;
+  pointer-events:none;
+  z-index:0;
+}
+body.custom-photo-theme .cover-bg-layer{
+  display:block;
+}
+body.custom-photo-theme .cover-card{
+  z-index:1;
+  background:rgba(255,253,249,0.78);
+}
+body.custom-photo-theme .cover-flower,
+body.custom-photo-theme .corner,
 .shell.has-custom-bg::before,
 .shell.has-custom-bg::after{
-  display:none;
+  display:none !important;
+}
+.shell.has-custom-bg{
+  background:linear-gradient(180deg, #faf8f4 0%, #f7f5f0 50%, #f2efe9 100%);
 }
 .custom-bg-layer{
   display:none;
@@ -141,7 +169,7 @@ body.locked{
   background-position:center center;
   background-size:cover;
   background-repeat:no-repeat;
-  opacity:0.20;
+  opacity:0.28;
   pointer-events:none;
   z-index:0;
 }
@@ -707,6 +735,7 @@ h1.title{
 
 <!-- ====== COVER (SCREENSHOT 1) ====== -->
 <div id="cover" role="dialog" aria-label="Taklifnoma muqovasi" onclick="window.openInviteCover && window.openInviteCover(event)">
+  <div class="cover-bg-layer" id="coverBgLayer" aria-hidden="true"></div>
   <div class="cover-card" onclick="window.openInviteCover && window.openInviteCover(event)">
     <svg class="cover-flower tl" viewBox="0 0 120 120" aria-hidden="true"><use href="#flower-bunch"/></svg>
     <svg class="cover-flower br" viewBox="0 0 120 120" aria-hidden="true"><use href="#flower-bunch"/></svg>
@@ -1191,6 +1220,7 @@ h1.title{
   var musicParam = p.get("music") || p.get("song");
   var familyParam = p.get("family") || p.get("oila") || p.get("family_names");
   var eventParam = p.get("event") || p.get("event_type") || p.get("type");
+  var designParam = p.get("design");
   var bgParam = p.get("bg") || p.get("bg_image");
   var paidParam = p.get("paid");
   var isVerifyMode = p.get("verify") || p.get("verified");
@@ -1434,16 +1464,25 @@ h1.title{
       }
     }
 
-    // Ixtiyoriy shaffof orqa fon rasmi
+    // Ixtiyoriy shaffof orqa fon rasmi (Rasm qo'yish dizayni)
     var rawBg = details.bg_image || bgParam;
+    var activeDesign = String(details.design || designParam || "").toLowerCase();
     if(rawBg && String(rawBg).trim()){
       var bgStr = String(rawBg).trim();
       if(/^(\/api\/bg\/[A-Za-z0-9_%\-]+|https?:\/\/)/i.test(bgStr)){
         var shellEl = document.querySelector(".shell");
         var bgLayer = document.getElementById("customBgLayer");
+        var coverBgLayer = document.getElementById("coverBgLayer");
+        var bgCssUrl = 'url("' + bgStr.replace(/"/g, '\\"') + '")';
         if(shellEl && bgLayer){
-          bgLayer.style.backgroundImage = 'url("' + bgStr.replace(/"/g, '\\"') + '")';
+          bgLayer.style.backgroundImage = bgCssUrl;
           shellEl.classList.add("has-custom-bg");
+        }
+        if(coverBgLayer){
+          coverBgLayer.style.backgroundImage = bgCssUrl;
+        }
+        if(activeDesign === "custom_bg" || activeDesign === "photo" || activeDesign === "rasm" || !activeDesign || activeDesign === "visol"){
+          document.body.classList.add("custom-photo-theme");
         }
       }
     }
@@ -1453,7 +1492,7 @@ h1.title{
     var g = decodeURIComponent(guestParam.replace(/\+/g," ")).trim().slice(0,60);
     if(g) applyCustomDetails({ full_name: g });
   }
-  if(coupleParam || venueParam || addressParam || dateParam || musicParam || familyParam || eventParam || bgParam){
+  if(coupleParam || venueParam || addressParam || dateParam || musicParam || familyParam || eventParam || designParam || bgParam){
     applyCustomDetails({
       couple_names: coupleParam ? decodeURIComponent(coupleParam.replace(/\+/g," ")).trim() : null,
       venue_name: venueParam ? decodeURIComponent(venueParam.replace(/\+/g," ")).trim() : null,
@@ -1462,6 +1501,7 @@ h1.title{
       family_names: familyParam ? decodeURIComponent(familyParam.replace(/\+/g," ")).trim() : null,
       event_type: eventParam ? decodeURIComponent(eventParam.replace(/\+/g," ")).trim() : null,
       music: musicParam,
+      design: designParam,
       bg_image: bgParam ? decodeURIComponent(bgParam.replace(/\+/g," ")).trim() : null
     });
   }
