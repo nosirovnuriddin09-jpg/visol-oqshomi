@@ -41,11 +41,14 @@ const bulkWizardStates = new Map();
 // Helper: Get readable display name of design
 function getDesignDisplayName(design) {
   const d = String(design || 'visol').toLowerCase();
+  if (d === 'custom_enikoh') {
+    return '🖼️ Maxsus Rasm (E-Nikoh shabloni)';
+  }
   if (d === 'enikoh' || d === 'e-nikoh' || d === 'e_nikoh') {
     return '💍 "E-Nikoh Oqshomi"';
   }
-  if (d === 'custom_bg' || d === 'photo' || d === 'rasm') {
-    return '🖼️ "Maxsus Rasm"';
+  if (d === 'custom_visol' || d === 'custom_bg' || d === 'photo' || d === 'rasm') {
+    return '🖼️ Maxsus Rasm (Visol Oqshomi shabloni)';
   }
   return '✨ "Visol Oqshomi"';
 }
@@ -65,7 +68,7 @@ function getInvitationUrl(ticket) {
   if (!ticket) return WEBAPP_URL;
   const cleanTicketId = (ticket.unique_ticket_id || ticket.ticket_id || '').replace('#', '');
   const design = String(ticket.design || 'visol').toLowerCase();
-  const isEnikoh = (design === 'enikoh' || design === 'e-nikoh' || design === 'e_nikoh');
+  const isEnikoh = (design === 'enikoh' || design === 'e-nikoh' || design === 'e_nikoh' || design === 'custom_enikoh');
   const music = ticket.music || ticket.song || 'music1';
 
   const couple = (ticket.couple_names || ticket.groom_bride || '').trim();
@@ -89,8 +92,10 @@ function getInvitationUrl(ticket) {
     params.set('name', rawName);
   }
   if (music) params.set('music', music);
-  if (design === 'custom_bg' || design === 'photo' || design === 'rasm') {
-    params.set('design', 'custom_bg');
+  if (design === 'custom_enikoh') {
+    params.set('design', 'custom_enikoh');
+  } else if (design === 'custom_visol' || design === 'custom_bg' || design === 'photo' || design === 'rasm') {
+    params.set('design', 'custom_visol');
   }
   if (bgUrl) params.set('bg', bgUrl);
   if (ticket.payment_status === 'paid' || ticket.paid) {
@@ -2100,7 +2105,7 @@ function setupBulkInviteWizard(botInstance) {
       `Bu buyruq faqat sizga — adminga mos.\n\n` +
       `Qadamlar:\n` +
       `1️⃣ Tadbir turi\n2️⃣ Kelin-kuyov / Mezbonlar ismi\n3️⃣ Oila / Mezbonlar nomi\n` +
-      `4️⃣ Sana va vaqt\n5️⃣ To'yxona nomi\n6️⃣ Manzil\n7️⃣ Dizayn (Visol / E-Nikoh / Rasm qo'yish)\n8️⃣ Musiqa\n9️⃣ Mehmonlar ro'yxati\n\n` +
+      `4️⃣ Sana va vaqt\n5️⃣ To'yxona nomi\n6️⃣ Manzil\n7️⃣ Dizayn (Visol / E-Nikoh / Rasm qo'yish)\n8️⃣ Shablon (agar rasm qo'yilsa)\n9️⃣ Musiqa\n🔟 Mehmonlar ro'yxati\n\n` +
       `1️⃣ <b>Tadbir turini kiriting:</b>\n<i>(Masalan: Nikoh to'yi, Sunnat to'yi, Nahor oshi, Tuy)</i>`,
       Markup.inlineKeyboard([
         [Markup.button.callback('❌ Bekor qilish', 'bulk_cancel')]
@@ -2129,10 +2134,27 @@ function setupBulkInviteWizard(botInstance) {
     ]);
   }
 
-  async function promptMusicStep(ctx, prefixHtml) {
+  async function promptTemplateStep(ctx) {
+    await ctx.replyWithHTML(
+      `🖼️ <b>Orqa fon rasmi qabul qilindi!</b>\n\n` +
+      `8️⃣ <b>Qaysi shablon ishlatilsin?</b>\n` +
+      `<i>(Ochilish konverti, gullar tushishi va ramka ko'rinishini tanlang)</i>`,
+      Markup.inlineKeyboard([
+        [
+          Markup.button.callback('✨ Visol Oqshomi shabloni', 'bulk_template:custom_visol')
+        ],
+        [
+          Markup.button.callback('💍 E-Nikoh Oqshomi shabloni', 'bulk_template:custom_enikoh')
+        ],
+        [Markup.button.callback('❌ Bekor qilish', 'bulk_cancel')]
+      ])
+    );
+  }
+
+  async function promptMusicStep(ctx, prefixHtml, stepNum = '8️⃣') {
     await ctx.replyWithHTML(
       `${prefixHtml}\n\n` +
-      `8️⃣ <b>Musiqa (qo'shiq) tanlang:</b>`,
+      `${stepNum} <b>Musiqa (qo'shiq) tanlang:</b>`,
       Markup.inlineKeyboard([
         [
           Markup.button.callback('🎵 Kelibdi (music1)', 'bulk_music:music1'),
@@ -2171,7 +2193,26 @@ function setupBulkInviteWizard(botInstance) {
     state.step = 'waiting_music';
     await promptMusicStep(
       ctx,
-      `✅ Dizayn tanlandi: <b>${chosen === 'enikoh' ? '💍 E-Nikoh Oqshomi' : '✨ Visol Oqshomi'}</b>`
+      `✅ Dizayn tanlandi: <b>${chosen === 'enikoh' ? '💍 E-Nikoh Oqshomi' : '✨ Visol Oqshomi'}</b>`,
+      '8️⃣'
+    );
+  });
+
+  // Template selection after uploading custom background photo (Step 8)
+  botInstance.action(/^bulk_template:(custom_visol|custom_enikoh)$/, async (ctx) => {
+    if (!isAdminOwner(ctx.from?.id)) { await ctx.answerCbQuery('⛔ Ruxsat yo\'q'); return; }
+    await ctx.answerCbQuery();
+    const userId = String(ctx.from.id);
+    const state = bulkWizardStates.get(userId);
+    if (!state) return;
+
+    const chosenTemplate = ctx.match[1];
+    state.data.design = chosenTemplate;
+    state.step = 'waiting_music';
+    await promptMusicStep(
+      ctx,
+      `✅ Shablon tanlandi: <b>${chosenTemplate === 'custom_enikoh' ? '💍 E-Nikoh Oqshomi shabloni' : '✨ Visol Oqshomi shabloni'}</b>`,
+      '9️⃣'
     );
   });
 
@@ -2184,9 +2225,10 @@ function setupBulkInviteWizard(botInstance) {
     if (!state) return;
     state.data.music = ctx.match[1];
     state.step = 'waiting_guest_list';
+    const stepNum = state.data.bg_image ? '🔟' : '9️⃣';
     await ctx.replyWithHTML(
       `✅ Musiqa tanlandi: <b>${ctx.match[1] === 'music2' ? '"Jon qizim"' : '"Kelibdi"'}</b>\n\n` +
-      `9️⃣ <b>Mehmonlar ro'yxatini yuboring:</b>\n\n` +
+      `${stepNum} <b>Mehmonlar ro'yxatini yuboring:</b>\n\n` +
       `📋 Quyidagi usullardan birini tanlang:\n` +
       `• <b>Oddiy matn:</b> Har bir qatorda bitta ism\n` +
       `  <code>Alisher Karimov\nZulfiya Rahimova\nBobur Toshmatov</code>\n\n` +
@@ -2469,6 +2511,14 @@ function setupBulkInviteWizard(botInstance) {
       return true;
     }
 
+    // Step 8: Waiting for template selection button
+    if (state.step === 'waiting_template') {
+      await ctx.replyWithHTML(
+        `🖼️ Iltimos, yuqoridagi tugmalardan shablonni tanlang (<b>Visol Oqshomi shabloni</b> yoki <b>E-Nikoh Oqshomi shabloni</b>).`
+      );
+      return true;
+    }
+
     // Step 9: Guest list (plain text) -> immediately generate links
     if (state.step === 'waiting_guest_list') {
       const { names, errors } = bulkInvite.parseGuestNames(text);
@@ -2536,8 +2586,8 @@ function setupBulkInviteWizard(botInstance) {
 
     if (state.step === 'waiting_bg_image') {
       state.data.bg_image = fileId;
-      state.step = 'waiting_music';
-      await promptMusicStep(ctx, '🖼️ <b>Orqa fon rasmi qabul qilindi!</b>');
+      state.step = 'waiting_template';
+      await promptTemplateStep(ctx);
       return true;
     }
 
@@ -2572,8 +2622,8 @@ function setupBulkInviteWizard(botInstance) {
       }
 
       state.data.bg_image = doc.file_id;
-      state.step = 'waiting_music';
-      await promptMusicStep(ctx, '🖼️ <b>Orqa fon rasmi qabul qilindi!</b>');
+      state.step = 'waiting_template';
+      await promptTemplateStep(ctx);
       return true;
     }
 
