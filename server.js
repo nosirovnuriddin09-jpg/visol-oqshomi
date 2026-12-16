@@ -697,6 +697,8 @@ function setupBotCommands(botInstance) {
   botInstance.start(async (ctx) => {
     const user = ctx.from;
     const userId = String(user?.id);
+    userWizardStates.delete(userId);
+    bulkWizardStates.delete(userId);
     const firstName = user?.first_name || 'Hurmatli mehmon';
     recordActiveTelegramUser(user);
     const s = getSettings();
@@ -772,6 +774,7 @@ function setupBotCommands(botInstance) {
   // Commands to start creating invitation
   botInstance.command(['create', 'new', 'taklifnoma', 'dizayn'], async (ctx) => {
     userWizardStates.delete(String(ctx.from.id));
+    bulkWizardStates.delete(String(ctx.from.id));
     await sendDesignSelection(ctx);
   });
 
@@ -779,6 +782,7 @@ function setupBotCommands(botInstance) {
   botInstance.action('create_new_invite', async (ctx) => {
     await ctx.answerCbQuery();
     userWizardStates.delete(String(ctx.from.id));
+    bulkWizardStates.delete(String(ctx.from.id));
     await sendDesignSelection(ctx);
   });
 
@@ -2576,7 +2580,7 @@ function setupBulkInviteWizard(botInstance) {
     }
   });
 
-  // Handle photo uploads in bulk wizard (when user selected "Rasm qo'yish" in step 7)
+  // Handle photo uploads in bulk wizard (only when waiting for optional bg image)
   botInstance._handleBulkPhoto = async function(ctx, userId, fileId) {
     const state = bulkWizardStates.get(userId);
     if (!state || !isAdminOwner(userId)) return false;
@@ -2588,13 +2592,8 @@ function setupBulkInviteWizard(botInstance) {
       return true;
     }
 
-    if (state.step === 'waiting_design') {
-      await ctx.replyWithHTML('⚠️ Avval pastdagi <b>🖼️ Rasm qo\'yish</b> tugmasini bosing, keyin rasm yuboring.');
-      return true;
-    }
-
-    await ctx.replyWithHTML('⚠️ Hozirgi qadamda rasm emas, matn yoki tugma kutilmoqda. (Bekor qilish uchun /bulk yozing)');
-    return true;
+    // Do not block receipt photos in other steps; pass through to handleReceiptSubmission
+    return false;
   };
 
   // Handle document uploads in bulk wizard (for .txt/.csv guest list OR uncompressed bg image)
