@@ -1230,8 +1230,7 @@ function setupBotCommands(botInstance) {
       `• /help - Ushbu yordam xabari\n\n` +
       `<b>📞 Taklifnoma buyurtma qilish uchun:</b>\n` +
       `• Telefon: +998(94)912-56-51\n` +
-      `• Telegram: @nuri1ddin\n` +
-      `• Telegram Bot: @VisoloqshomiBot`;
+      `• Telegram: @nuri1ddin`;
     await ctx.replyWithHTML(helpText);
   });
 
@@ -1239,8 +1238,7 @@ function setupBotCommands(botInstance) {
   botInstance.command(['contact', 'zakaz', 'boglanish'], async (ctx) => {
     const contactText = `✨ <b>Taklifnoma buyurtma qilish uchun bog'laning:</b>\n\n` +
       `📞 <b>Telefon:</b> +998(94)912-56-51\n` +
-      `👤 <b>Telegram:</b> @nuri1ddin\n` +
-      `🤖 <b>Telegram Bot:</b> @VisoloqshomiBot\n\n` +
+      `👤 <b>Telegram:</b> @nuri1ddin\n\n` +
       `<i>To'y va marosimlaringiz uchun eng chiroyli elektron taklifnomalarni tayyorlab beramiz!</i>`;
     await ctx.replyWithHTML(contactText, {
       ...Markup.inlineKeyboard([
@@ -1862,8 +1860,7 @@ function setupBotCommands(botInstance) {
       return ctx.replyWithHTML(
         `📞 <b>Aloqa va Yordam:</b>\n\n` +
         `• Telefon: +998(94)912-56-51\n` +
-        `• Telegram: @nuri1ddin\n` +
-        `• Bot: @VisoloqshomiBot\n\n` +
+        `• Telegram: @nuri1ddin\n\n` +
         `<i>Taklifnoma buyurtma qilish va savollaringiz bo'yicha bog'lanishingiz mumkin.</i>`,
         Markup.inlineKeyboard([[Markup.button.url("👤 Telegram: @nuri1ddin", "https://t.me/nuri1ddin")]])
       );
